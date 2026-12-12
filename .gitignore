@@ -1,0 +1,48 @@
+# Dados e segredos
+data/*
+!data/.gitkeep
+!data/produtos_financeiros.json
+.env
+.env.*
+!.env.example
+/memory.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+ENV/
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+*.log
+logs/
+
+# Editores / IDEs
+.idea/
+*.swp
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
