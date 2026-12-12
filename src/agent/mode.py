@@ -1,7 +1,7 @@
 import re
 
 INVEST_KEYWORDS = ("investimento", "investir", "investidor", "carteira", "aplicar", "aporte", "rentabilidade", "acao", "ações", "acoes", "fii", "tesouro", "cdb", "renda fixa", "renda variavel", "risco", "perfil")
-SPEND_KEYWORDS = ("gasto", "gastei", "despesa", "orcamento", "orçamento", "extrato", "fatura", "categoria", "mes", "mês")
+SPEND_KEYWORDS = ("gasto", "gastos", "gastei", "despesa", "orcamento", "orçamento", "extrato", "fatura", "categoria", "mes", "mês")
 
 
 def _has_keyword(text: str, keywords: tuple[str, ...]) -> bool:
