@@ -1,0 +1,38 @@
+[
+  {
+    "id": "tesouro_selic",
+    "nome": "Tesouro Selic",
+    "tipo": "renda_fixa",
+    "risco": "baixo",
+    "liquidez": "diaria",
+    "horizonte_minimo_meses": 0,
+    "descricao": "Titulo publico pos-fixado atrelado a Selic. Indicado para reserva de emergencia."
+  },
+  {
+    "id": "cdb_liquidez_diaria",
+    "nome": "CDB liquidez diaria",
+    "tipo": "renda_fixa",
+    "risco": "baixo",
+    "liquidez": "diaria",
+    "horizonte_minimo_meses": 0,
+    "descricao": "Deposito bancario com liquidez diaria; verificar cobertura FGC."
+  },
+  {
+    "id": "tesouro_ipca",
+    "nome": "Tesouro IPCA+",
+    "tipo": "renda_fixa",
+    "risco": "medio",
+    "liquidez": "no_vencimento",
+    "horizonte_minimo_meses": 36,
+    "descricao": "Titulo publico indexado a inflacao. Oscila antes do vencimento."
+  },
+  {
+    "id": "etf_ibovespa",
+    "nome": "ETF Ibovespa",
+    "tipo": "renda_variavel",
+    "risco": "alto",
+    "liquidez": "diaria",
+    "horizonte_minimo_meses": 60,
+    "descricao": "Fundo de indice de acoes brasileiras. Alta volatilidade no curto prazo."
+  }
+]
