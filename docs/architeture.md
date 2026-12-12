@@ -69,7 +69,7 @@ Cliente -> FastAPI (/chat) -> Router de modo -> CrewAI
   - entrada: `{ "message": str, "session_id"?: str, "profile"?: object }`
   - saída: `{ "reply": str, "mode": str, "agent": str }`
 
-(Contratos exatos definidos na implementação do FastAPI; manter simples.)
+`message` precisa conter ao menos um caractere não branco. Entradas inválidas retornam `422`; falhas internas retornam `500` com `{"detail": "Internal server error"}`, sem expor exceções ou stack traces. Os contratos são definidos pelos modelos Pydantic em `src/app.py`.
 
 ## Tools
 

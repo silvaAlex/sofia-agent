@@ -2,6 +2,14 @@
 
 Sofia é um agente financeiro baseado em inteligência artificial, projetado para auxiliar usuários na análise e compreensão de produtos financeiros.
 
+## API
+
+- `GET /health` retorna `{"status": "ok"}` quando o serviço está disponível.
+- `POST /chat` aceita `{"message": "..."}` e os campos opcionais `session_id` e `profile`. A mensagem não pode estar vazia ou conter apenas espaços. A resposta contém `reply`, `mode` e `agent`.
+- Requisições inválidas retornam `422`. Falhas internas retornam `500` com uma mensagem genérica, sem detalhes de exceção.
+
+Os testes da API substituem o executor do agente por um mock; eles não chamam um provedor de LLM.
+
 ## Funcionalidades
 
 - Análise de produtos financeiros: Sofia pode analisar diferentes produtos financeiros, como investimentos, empréstimos e seguros, fornecendo informações detalhadas sobre taxas, riscos e benefícios.
