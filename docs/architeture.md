@@ -12,8 +12,9 @@ Objetivo: responder dúvidas financeiras, explicar conceitos e apoiar análise d
 | Camada | Responsabilidade | Local |
 | --- | --- | --- |
 | API | Recebe requisições, valida entrada, retorna resposta | `src/app.py` |
+| Aplicação | Coordena modo, sessão, contexto e chamada do agente | `src/application/chat_service.py` |
 | Config | Carrega env/segredos e parâmetros de runtime | `src/config.py`, `.env` |
-| Orquestração | Monta crew, define tarefa e delega ao agente certo | `src/agent/core.py` |
+| Adaptador de agente | Monta crew, define tarefa e executa o agente | `src/agent/core.py` |
 | Roteamento de modo | Detecta intenção e seleciona modo/agente (educador, consultor, controle de gastos) | `src/agent/mode.py` |
 | LLM | Cliente/modelo usado pelos agentes | `src/llm/client.py` |
 | Tools | Funções chamadas pelos agentes (cálculos, leitura de conhecimento) | `src/tools/` |
@@ -43,23 +44,37 @@ Três agentes especializados, coordenados por uma crew:
 
 ## Fluxo de uma requisição
 
-1. Cliente chama `POST /chat` com mensagem (e opcionalmente contexto/perfil).
-2. API valida payload e carrega configuração.
-3. `mode.py` classifica intenção -> define modo/agente principal.
-4. `core.py` monta a tarefa CrewAI com:
-   - instruções de sistema (`soul.md` + `persona.md` do modo),
-   - conhecimento relevante (`knowledge_loader`),
-   - ferramentas permitidas (`registry`).
-5. Crew executa; agente(s) chamam tools quando necessário.
-6. Resposta é normalizada e devolvida pela API (texto + metadados: modo/agente usado).
+1. Cliente chama `POST /chat` com mensagem e, opcionalmente, `session_id` e `profile`.
+2. FastAPI valida o payload e delega ao `ChatService`; não importa nem instancia CrewAI.
+3. O serviço detecta o modo, carrega contexto base, acrescenta perfil/histórico da sessão quando informado e chama o agente por uma interface injetada.
+4. `core.py` adapta a chamada à CrewAI, monta a tarefa e executa as ferramentas permitidas.
+5. Após sucesso, o serviço atualiza o histórico em memória da sessão e devolve resposta e metadados à API.
 
-```text
-Cliente -> FastAPI (/chat) -> Router de modo -> CrewAI
-                                     |-> Analista de Dados
-                                     |-> Consultor
-                                     |-> Analista de Investimentos
-                                           |-> Tools (calculator, knowledge_loader)
-                                           |-> Knowledge/Data
+O serviço é independente do FastAPI. Seu executor, provedor de contexto e armazenamento de sessão são dependências substituíveis, permitindo testes unitários sem iniciar a API. A implementação padrão mantém até dez interações recentes por `session_id` no processo; sessões sem identificador não retêm histórico. O perfil é usado somente na requisição e não é persistido.
+
+```mermaid
+flowchart TD
+    Client[Cliente] --> API[FastAPI /chat]
+    API -->|valida e delega| Service[ChatService]
+    Service --> Mode[Detecta modo]
+    Service --> Context[Carrega contexto base]
+    Service --> Profile{Perfil informado?}
+    Profile -->|sim| ProfileContext[Acrescenta perfil ao contexto]
+    Profile -->|não| Session{session_id informado?}
+    ProfileContext --> Session
+    Session -->|sim| History[Carrega histórico recente]
+    Session -->|não| Agent
+    History --> Agent[Adaptador CrewAI]
+    Context --> Agent
+    Mode --> Agent
+    Agent --> Tools[Tools e base de conhecimento]
+    Agent --> Result[Resposta do agente]
+    Result --> Save{session_id informado?}
+    Save -->|sim| Store[Salva turno em memória]
+    Save -->|não| Return[Retorna resposta]
+    Store --> Return
+    Return --> API
+    API --> Client
 ```
 
 ## API (superfície inicial)
@@ -69,7 +84,7 @@ Cliente -> FastAPI (/chat) -> Router de modo -> CrewAI
   - entrada: `{ "message": str, "session_id"?: str, "profile"?: object }`
   - saída: `{ "reply": str, "mode": str, "agent": str }`
 
-`message` precisa conter ao menos um caractere não branco. Entradas inválidas retornam `422`; falhas internas retornam `500` com `{"detail": "Internal server error"}`, sem expor exceções ou stack traces. Os contratos são definidos pelos modelos Pydantic em `src/app.py`.
+`message` precisa conter ao menos um caractere não branco. Entradas inválidas retornam `422`; falhas internas retornam `500` com `{"detail": "Internal server error"}`, sem expor exceções ou stack traces. Os contratos HTTP são definidos pelos modelos Pydantic em `src/app.py`. `session_id` e `profile` mantêm o formato existente e agora são usados pelo serviço para fornecer contexto ao agente.
 
 ## Tools
 
@@ -82,7 +97,7 @@ Tools são puras e sem efeitos colaterais externos; dados sensíveis não são p
 ## Memória e contexto
 
 - `src/core/memory.md`: diretrizes do que pode ser lembrado na conversa (curto prazo) e o que não deve ser persistido.
-- Sessão: identificada por `session_id`; contexto de conversa mantido apenas em memória de runtime (sem gravar dados sensíveis).
+- Sessão: identificada por `session_id`; até dez interações recentes são mantidas somente em memória de runtime (sem gravar em disco ou banco).
 - Sem banco de dados na versão inicial; arquivos em `data/` são leitura.
 
 ## Configuração e execução

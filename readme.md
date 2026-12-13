@@ -10,6 +10,10 @@ Sofia é um agente financeiro baseado em inteligência artificial, projetado par
 
 Os testes da API substituem o executor do agente por um mock; eles não chamam um provedor de LLM.
 
+## Fluxo da aplicação
+
+O endpoint valida a requisição e delega ao `ChatService` (`src/application/chat_service.py`), que seleciona o modo, combina o contexto base com perfil/histórico opcional e chama o adaptador de agente. O serviço recebe executor, provedor de contexto e armazenamento de sessão por injeção, portanto seus testes unitários não precisam iniciar FastAPI nem acessar um LLM. O histórico é mantido em memória por processo, limitado às dez interações mais recentes por `session_id`; chamadas sem `session_id` são stateless. Consulte `docs/architeture.md` para detalhes.
+
 ## Funcionalidades
 
 - Análise de produtos financeiros: Sofia pode analisar diferentes produtos financeiros, como investimentos, empréstimos e seguros, fornecendo informações detalhadas sobre taxas, riscos e benefícios.
