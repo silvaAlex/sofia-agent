@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from functools import lru_cache
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI
@@ -6,7 +6,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 from starlette.requests import Request
 
+from src.application.chat_service import ChatService, InMemorySessionStore
+
 app = FastAPI(title="Sofia - Agente Financeiro", version="0.1.0")
+_session_store = InMemorySessionStore()
 
 
 class ChatRequest(BaseModel):
@@ -25,10 +28,16 @@ class ChatResponse(BaseModel):
     agent: str
 
 
-def get_chat_runner() -> Callable[[str], dict[str, str]]:
-    from src.agent.core import run_chat
+@lru_cache
+def get_chat_service() -> ChatService:
+    from src.agent.core import run_agent
+    from src.tools.knowledge_loader import load_core
 
-    return run_chat
+    return ChatService(
+        agent_runner=run_agent,
+        context_provider=load_core,
+        session_store=_session_store,
+    )
 
 
 @app.get("/health")
@@ -39,10 +48,9 @@ def health() -> HealthResponse:
 @app.post("/chat")
 def chat(
     req: ChatRequest,
-    run_chat: Callable[[str], dict[str, str]] = Depends(get_chat_runner),
+    service: ChatService = Depends(get_chat_service),
 ) -> ChatResponse:
-    # shortcut: session_id/profile accepted but not used; add session memory when persistence is defined.
-    return run_chat(req.message)
+    return service.chat(req.message, session_id=req.session_id, profile=req.profile)
 
 
 @app.exception_handler(Exception)

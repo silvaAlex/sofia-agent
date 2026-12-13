@@ -1,8 +1,6 @@
 from crewai import Agent, Crew, Process, Task
 
-from src.agent.mode import detect_mode
 from src.llm.client import build_llm
-from src.tools.knowledge_loader import load_core
 from src.tools.registry import get_tools
 
 AGENT_BY_MODE = {
@@ -37,10 +35,8 @@ def _build_agent(mode: str) -> Agent:
     )
 
 
-def run_chat(message: str) -> dict:
-    mode = detect_mode(message)
+def run_agent(message: str, mode: str, context: str) -> dict[str, str]:
     agent = _build_agent(mode)
-    context = load_core()
     task = Task(
         description=(
             f"Contexto do sistema (seguir sempre):\n{context}\n\n"
@@ -55,4 +51,4 @@ def run_chat(message: str) -> dict:
     crew = Crew(agents=[agent], tasks=[task], process=Process.sequential, verbose=False)
     result = crew.kickoff()
     reply = result.raw if hasattr(result, "raw") else str(result)
-    return {"reply": reply, "mode": mode, "agent": agent.role}
+    return {"reply": reply, "agent": agent.role}
