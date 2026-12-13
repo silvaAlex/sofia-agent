@@ -1,5 +1,6 @@
 from crewai import Agent, Crew, Process, Task
 
+from src.agent.schema import AgentReply
 from src.llm.client import build_llm
 from src.tools.registry import get_tools
 
@@ -28,7 +29,7 @@ def _build_agent(mode: str) -> Agent:
         role=spec["role"],
         goal=spec["goal"],
         backstory=spec["backstory"],
-        tools=get_tools(),
+        tools=get_tools(mode),
         llm=build_llm(),
         verbose=False,
         allow_delegation=False,
@@ -45,10 +46,10 @@ def run_agent(message: str, mode: str, context: str) -> dict[str, str]:
             "Responda como Sofia, em portugues do Brasil. "
             "Se faltar dado, diga o que falta. Nao invente numeros."
         ),
-        expected_output="Resposta clara e util ao usuario, no tom do modo.",
+        expected_output="Objeto conforme o schema AgentReply.",
         agent=agent,
+        output_pydantic=AgentReply,
     )
     crew = Crew(agents=[agent], tasks=[task], process=Process.sequential, verbose=False)
     result = crew.kickoff()
-    reply = result.raw if hasattr(result, "raw") else str(result)
-    return {"reply": reply, "agent": agent.role}
+    return result.pydantic
