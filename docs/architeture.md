@@ -18,8 +18,17 @@ Objetivo: responder dúvidas financeiras, explicar conceitos e apoiar análise d
 | Roteamento de modo | Detecta intenção e seleciona modo/agente (educador, consultor, controle de gastos) | `src/agent/mode.py` |
 | LLM | Cliente/modelo usado pelos agentes | `src/llm/client.py` |
 | Tools | Funções chamadas pelos agentes (cálculos, leitura de conhecimento) | `src/tools/` |
+| Domínio financeiro | Valores monetários, taxas, períodos e resultados tipados | `src/domain/finance.py` |
 | Conhecimento | Base estática de produtos/políticas e persona/soul | `src/knowledge/`, `src/core/` |
 | Dados | Dados de apoio (ex.: produtos financeiros em JSON) | `data/` |
+
+## Convenções do domínio financeiro
+
+- `Money.amount` é `Decimal`, exige uma moeda (`BRL`, `EUR` ou `USD`) e é quantizado a duas casas decimais. O padrão é `ROUND_HALF_UP`; também são suportados `ROUND_HALF_EVEN`, `ROUND_DOWN` e `ROUND_UP`. O arredondamento é selecionado explicitamente no modelo quando não se deseja o padrão.
+- `Rate` sempre informa se `value` está em `fraction` (por exemplo, `0.05`) ou `percent` (por exemplo, `5`), além do período de referência. Os métodos `as_fraction()` e `as_percent()` convertem a representação sem alterar o período.
+- `Period` exige quantidade inteira positiva e unidade explícita (`day`, `month` ou `year`). `FinancialResult` combina um valor monetário e seu período.
+- Valores não finitos, moedas/unidades desconhecidas e períodos não positivos são inválidos. Os modelos ficam em `src/domain/` e não dependem de CrewAI nem de SDK de LLM.
+- Os campos numéricos atuais de `GastosPayload` são mantidos por compatibilidade com o schema de saída do agente; o novo domínio não altera o formato existente da API.
 
 ## Agentes (CrewAI)
 
@@ -107,6 +116,7 @@ Variáveis esperadas (`.env`, ver `.env.example`):
 - `API_KEY` (ou provider configurado no `llm/client.py`)
 - `MODEL_NAME`
 - `APP_ENV` (`dev`/`prod`), `LOG_LEVEL`
+- `BASE_DIR` (opcional; padrão é a raiz do repositório, para armazenamento de análises)
 
 ```bash
 python -m venv .venv
