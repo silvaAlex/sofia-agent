@@ -36,7 +36,7 @@ def _build_agent(mode: str) -> Agent:
     )
 
 
-def run_agent(message: str, mode: str, context: str) -> dict[str, str]:
+def run_agent(message: str, mode: str, context: str) -> AgentReply:
     agent = _build_agent(mode)
     task = Task(
         description=(

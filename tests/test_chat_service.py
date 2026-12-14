@@ -1,5 +1,6 @@
 import unittest
 
+from src.agent.schema import AgentReply, InvestimentoPayload
 from src.application.chat_service import ChatService, InMemorySessionStore
 
 
@@ -29,6 +30,21 @@ class ChatServiceTests(unittest.TestCase):
             },
         )
         self.assertEqual(self.agent_calls[0][1:], ("investimentos", "Contexto base"))
+
+    def test_validates_typed_agent_reply_and_adds_investment_disclaimer(self):
+        service = ChatService(
+            agent_runner=lambda message, mode, context: AgentReply(
+                reply="Analise",
+                payload=InvestimentoPayload(),
+                confidence="alta",
+            ),
+            context_provider=lambda: "",
+            session_store=InMemorySessionStore(),
+        )
+
+        result = service.chat("Quero investir em CDB")
+
+        self.assertIn("Isso não é uma recomendação de investimento", result["reply"])
 
     def test_passes_profile_and_recent_session_history_to_agent(self):
         self.service.chat("Quero investir", session_id="sessao", profile={"objetivo": "casa"})

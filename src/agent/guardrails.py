@@ -28,6 +28,7 @@ class InputCheck:
     reason: str | None = None
     
 class Guardrails:
+    @staticmethod
     def check_input(message: str) -> InputCheck:
         text = message.lower()
         for pattern in BLOCKED_PATTERNS:
@@ -37,8 +38,9 @@ class Guardrails:
             return InputCheck(allowed=False, reason="mensagem_vazia")
         return InputCheck(allowed=True)
 
-    def check_output(self, reply: AgentReply) -> AgentReply:
-        if reply.mode == "investimentos" and not reply.risk_disclaimer_included:
+    @staticmethod
+    def check_output(reply: AgentReply) -> AgentReply:
+        if reply.payload.mode == "investimentos" and not reply.risk_disclaimer_included:
             reply = reply.model_copy(update={
                 "reply": reply.reply + "\n\n*Isso não é uma recomendação de investimento; considere seu perfil e consulte um profissional certificado.*",
                 "risk_disclaimer_included": True,

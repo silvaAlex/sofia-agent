@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from src.agent.schema import AgentReply
 from src.agent.mode import detect_mode
 
 
@@ -38,7 +39,7 @@ class InMemorySessionStore:
 class ChatService:
     def __init__(
         self,
-        agent_runner: Callable[[str, str, str], Mapping[str, str]],
+        agent_runner: Callable[[str, str, str], Mapping[str, str] | AgentReply],
         context_provider: Callable[[], str],
         session_store: SessionStore,
     ):
@@ -63,10 +64,16 @@ class ChatService:
                 )
 
         agent_reply = self._agent_runner(message, mode, context)
-        agent_reply = Guardrails.check_output(agent_reply)
+        if isinstance(agent_reply, AgentReply):
+            agent_reply = Guardrails.check_output(agent_reply)
+            reply_text = agent_reply.reply
+            agent_name = mode
+        else:
+            reply_text = agent_reply["reply"]
+            agent_name = agent_reply.get("agent", mode)
 
         markdown_path = None
-        if (
+        if isinstance(agent_reply, AgentReply) and (
             agent_reply.payload.mode == "investimentos"
             and agent_reply.payload.ticker
             and agent_reply.payload.markdown_content
@@ -81,11 +88,11 @@ class ChatService:
             markdown_path = result["markdown_path"]
 
         response = {
-            "reply": agent_reply.reply,
+            "reply": reply_text,
             "mode": mode,
-            "agent": mode,  # ou mantenha o agent.role vindo do runner, se preferir
+            "agent": agent_name,
             **({"markdown_path": markdown_path} if markdown_path else {}),
         }
         if session_id:
-            self._session_store.save_turn(session_id, ChatTurn(user=message, assistant=response["reply"]))
+            self._session_store.save_turn(session_id, ChatTurn(user=message, assistant=reply_text))
         return response
