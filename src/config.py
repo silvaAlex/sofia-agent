@@ -5,7 +5,11 @@ from typing import Literal, get_args
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BASE_DIR = Path(os.getenv("BASE_DIR"))
+def _base_dir() -> Path:
+    return Path(os.getenv("BASE_DIR") or Path(__file__).resolve().parents[1])
+
+
+BASE_DIR = _base_dir()
 TICKER_PATTERN = re.compile(r"^[A-Z0-9]{4,8}$")
 
 AssetType = Literal[
