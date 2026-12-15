@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 from typing import Literal, get_args
 
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 def _base_dir() -> Path:
@@ -30,11 +31,32 @@ ASSET_TYPES = set(get_args(AssetType))
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
-    api_key: str = ""
-    model_name: str = "gpt-4o-mini"
-    app_env: str = "dev"
-    log_level: str = "INFO"
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    llm_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LLM_API_KEY", "API_KEY"),
+    )
+    llm_model: str = Field(
+        default="gpt-4o-mini",
+        validation_alias=AliasChoices("LLM_MODEL", "MODEL_NAME"),
+    )
+    llm_provider: Literal["openai"] = "openai"
+    app_env: Literal["dev", "test", "prod"] = "dev"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    @field_validator("llm_model")
+    @classmethod
+    def validate_llm_model(cls, value: str) -> str:
+        model = value.strip()
+        if not model:
+            raise ValueError("LLM_MODEL must not be empty; set a model name such as 'gpt-4o-mini'.")
+        return model
 
 
 settings = Settings()

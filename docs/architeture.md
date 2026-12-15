@@ -111,12 +111,16 @@ Tools são puras e sem efeitos colaterais externos; dados sensíveis não são p
 
 ## Configuração e execução
 
-Variáveis esperadas (`.env`, ver `.env.example`):
+Variáveis de configuração (`.env`, ver `.env.example`):
 
-- `API_KEY` (ou provider configurado no `llm/client.py`)
-- `MODEL_NAME`
-- `APP_ENV` (`dev`/`prod`), `LOG_LEVEL`
-- `BASE_DIR` (opcional; padrão é a raiz do repositório, para armazenamento de análises)
+- `LLM_API_KEY` é necessária ao chamar o modelo; pode ficar vazia para iniciar a API e usar endpoints que não chamam o LLM. O valor não é exposto em representações de configuração.
+- `LLM_PROVIDER` é opcional e atualmente aceita somente `openai` (padrão).
+- `LLM_MODEL` é opcional; padrão `gpt-4o-mini`. Informe o nome do modelo sem prefixo de provedor.
+- `APP_ENV` é opcional; aceita `dev`, `test` ou `prod` (padrão `dev`).
+- `LOG_LEVEL` é opcional; aceita `DEBUG`, `INFO`, `WARNING`, `ERROR` ou `CRITICAL` (padrão `INFO`).
+- `BASE_DIR` é opcional; padrão é a raiz do repositório.
+
+`API_KEY` e `MODEL_NAME` continuam aceitos como aliases legados de `LLM_API_KEY` e `LLM_MODEL`, respectivamente. Prefira os nomes canônicos em novas configurações. Valores não suportados e nomes de modelo vazios são rejeitados com erro de validação.
 
 ```bash
 python -m venv .venv
