@@ -15,12 +15,12 @@ Objetivo: responder dúvidas financeiras, explicar conceitos e apoiar análise d
 | Aplicação | Coordena modo, sessão, contexto e chamada do agente | `src/application/chat_service.py` |
 | Config | Carrega env/segredos e parâmetros de runtime | `src/config.py`, `.env` |
 | Adaptador de agente | Monta crew, define tarefa e executa o agente | `src/agent/core.py` |
-| Roteamento de modo | Detecta intenção e seleciona modo/agente (educador, consultor, controle de gastos) | `src/agent/mode.py` |
+| Roteamento de modo | Cataloga intenções, classifica sem LLM e aplica fallback explícito | `src/agent/intent.py`, `src/agent/mode.py` |
 | LLM | Cliente/modelo usado pelos agentes | `src/llm/client.py` |
 | Tools | Funções chamadas pelos agentes (cálculos, leitura de conhecimento) | `src/tools/` |
 | Domínio financeiro | Valores monetários, taxas, períodos e resultados tipados | `src/domain/finance.py` |
 | Conhecimento | Base estática de produtos/políticas e persona/soul | `src/knowledge/`, `src/core/` |
-| Dados | Dados de apoio (ex.: produtos financeiros em JSON) | `data/` |
+| Dados | Dados de apoio e dataset versionado de intenções | `data/` (`produtos_financeiros.json`, `intent_examples.json`) |
 
 ## Convenções do domínio financeiro
 
@@ -51,13 +51,21 @@ Três agentes especializados, coordenados por uma crew:
 
 > A persona pública é única ("Sofia"); os três agentes são papéis internos. A resposta final deve soar como uma única voz (regras em `src/core/soul.md` e `src/core/persona.md`).
 
+## Classificação de intenção e fallback
+
+- O catálogo oficial de intenções (`educador`, `investimentos`, `gastos`) e seus exemplos versionados ficam em `data/intent_examples.json` (`version: "1.0.0"`), sem acoplamento de regras de domínio ao LLM.
+- `IntentClassifier` (`src/agent/intent.py`) combina similaridade TF-IDF (unigramas, bigramas e n-gramas de caracteres), pistas discursivas e análise por cláusulas para tratar negação e correção contrastiva.
+- Quando a confiança é insuficiente (`low_confidence`) ou há competição entre múltiplas intenções (`ambiguous`), o serviço não roteia silenciosamente: retorna `mode: "esclarecimento"` com opções explícitas (`clarification_options`) para que o usuário esclareça (por nome ou número na sessão) ou reformule com negação/correção.
+- A avaliação determinística (`evaluate_dataset()`) mede precisão, recall, F1 por intenção via *leave-one-out* e valida casos de negação, ambiguidade e intenções múltiplas.
+
 ## Fluxo de uma requisição
 
 1. Cliente chama `POST /chat` com mensagem e, opcionalmente, `session_id` e `profile`.
 2. FastAPI valida o payload e delega ao `ChatService`; não importa nem instancia CrewAI.
-3. O serviço detecta o modo, carrega contexto base, acrescenta perfil/histórico da sessão quando informado e chama o agente por uma interface injetada.
-4. `core.py` adapta a chamada à CrewAI, monta a tarefa e executa as ferramentas permitidas.
-5. Após sucesso, o serviço atualiza o histórico em memória da sessão e devolve resposta e metadados à API.
+3. O serviço executa `Guardrails.check_input`, classifica a intenção de forma determinística e, em caso de ambiguidade ou baixa confiança, devolve resposta explícita em `mode: "esclarecimento"`.
+4. Com intenção clara, carrega contexto base, acrescenta perfil/histórico da sessão quando informado e chama o agente por uma interface injetada.
+5. `core.py` adapta a chamada à CrewAI, monta a tarefa e executa as ferramentas permitidas.
+6. Após sucesso, o serviço atualiza o histórico em memória da sessão e devolve resposta e metadados à API.
 
 O serviço é independente do FastAPI. Seu executor, provedor de contexto e armazenamento de sessão são dependências substituíveis, permitindo testes unitários sem iniciar a API. A implementação padrão mantém até dez interações recentes por `session_id` no processo; sessões sem identificador não retêm histórico. O perfil é usado somente na requisição e não é persistido.
 
@@ -104,9 +112,11 @@ A superfície HTTP usa **versionamento explícito por prefixo de URI** (`/v1`), 
   - `profile` (`object | null`, opcional): dicionário JSON-serializável com no máximo `20` chaves e `4096` bytes serializados.
 - `ChatResponse`:
   - `reply` (`str`): resposta textual da Sofia.
-  - `mode` (`"educador" | "investimentos" | "gastos" | "bloqueado"`): modo selecionado.
+  - `mode` (`"educador" | "investimentos" | "gastos" | "esclarecimento" | "bloqueado"`): modo selecionado.
   - `agent` (`str`): identificador/papel do agente que respondeu.
   - `markdown_path` (`str | null`, omitido quando `null`): caminho do arquivo Markdown gerado, quando aplicável.
+  - `clarification_options` (`list[str] | null`, omitido quando `null`): opções de intenção sugeridas no modo `"esclarecimento"`.
+  - `intent_confidence` (`float | null`, omitido quando `null`): pontuação determinística de confiança quando aplicável.
 - `ErrorResponse` (envelope estável para `422`, `4xx` e `500`):
   - `detail` (`str`): resumo do erro (compatibilidade com clientes FastAPI).
   - `error` (`{ "code": str, "message": str, "details"?: [{ "field"?: str, "message": str, "type"?: str }] }`): estrutura estável sem exposição de exceções, stack traces ou valores sensíveis.
