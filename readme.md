@@ -4,9 +4,14 @@ Sofia é um agente financeiro baseado em inteligência artificial, projetado par
 
 ## API
 
-- `GET /health` retorna `{"status": "ok"}` quando o serviço está disponível.
-- `POST /chat` aceita `{"message": "..."}` e os campos opcionais `session_id` e `profile`. A mensagem não pode estar vazia ou conter apenas espaços. A resposta contém `reply`, `mode` e `agent`.
-- Requisições inválidas retornam `422`. Falhas internas retornam `500` com uma mensagem genérica, sem detalhes de exceção.
+- `GET /v1/health` (e alias `GET /health`) retorna `{"status": "ok"}` quando o serviço está disponível.
+- `POST /v1/chat` (e alias `POST /chat`) aceita `{"message": "..."}` e os campos opcionais `session_id` e `profile` (campos extras desconhecidos são rejeitados com `422`):
+  - `message`: string obrigatória (1 a 4000 caracteres após `strip`).
+  - `session_id`: identificador opcional (1 a 128 caracteres no padrão `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`).
+  - `profile`: objeto JSON opcional com até 20 chaves e 4096 bytes serializados.
+  - A resposta contém `reply`, `mode` (`educador`, `investimentos`, `gastos` ou `bloqueado`), `agent` e, quando aplicável, `markdown_path`.
+- Todas as respostas HTTP incluem o cabeçalho `X-API-Version: v1`.
+- Erros (`422`, `4xx`, `500`) retornam o envelope estável `ErrorResponse`: `{"detail": "...", "error": {"code": "...", "message": "...", "details": [...]}}`, sem expor detalhes internos ou stack traces.
 
 Os testes da API substituem o executor do agente por um mock; eles não chamam um provedor de LLM.
 

@@ -1,31 +1,40 @@
 from functools import lru_cache
-from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, StringConstraints
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
 
+from src.api.v1.schemas import (
+    API_VERSION,
+    ChatRequest,
+    ChatResponse,
+    ErrorBody,
+    ErrorDetailItem,
+    ErrorResponse,
+    HealthResponse,
+)
 from src.application.chat_service import ChatService, InMemorySessionStore
 
-app = FastAPI(title="Sofia - Agente Financeiro", version="0.1.0")
+app = FastAPI(
+    title="Sofia - Agente Financeiro",
+    version="0.1.0",
+    description="API HTTP versionada da agente financeira Sofia (contrato canônico v1).",
+)
 _session_store = InMemorySessionStore()
 
-
-class ChatRequest(BaseModel):
-    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    session_id: str | None = None
-    profile: dict | None = None
-
-
-class HealthResponse(BaseModel):
-    status: Literal["ok"]
+ERROR_RESPONSES = {
+    422: {"model": ErrorResponse, "description": "Erro de validação do payload"},
+    500: {"model": ErrorResponse, "description": "Erro interno do servidor"},
+}
 
 
-class ChatResponse(BaseModel):
-    reply: str
-    mode: str
-    agent: str
+@app.middleware("http")
+async def add_api_version_header(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-API-Version"] = API_VERSION
+    return response
 
 
 @lru_cache
@@ -40,22 +49,120 @@ def get_chat_service() -> ChatService:
     )
 
 
-@app.get("/health")
+def _health() -> HealthResponse:
+    return HealthResponse(status="ok")
+
+
+def _chat(req: ChatRequest, service: ChatService) -> dict:
+    return service.chat(req.message, session_id=req.session_id, profile=req.profile)
+
+
+v1_router = APIRouter(prefix=f"/{API_VERSION}", tags=[API_VERSION])
+
+
+@v1_router.get(
+    "/health",
+    response_model=HealthResponse,
+    responses={500: ERROR_RESPONSES[500]},
+)
+def health_v1() -> HealthResponse:
+    return _health()
+
+
+@v1_router.post(
+    "/chat",
+    response_model=ChatResponse,
+    response_model_exclude_none=True,
+    responses=ERROR_RESPONSES,
+)
+def chat_v1(
+    req: ChatRequest,
+    service: ChatService = Depends(get_chat_service),
+) -> dict:
+    return _chat(req, service)
+
+
+@app.get(
+    "/health",
+    response_model=HealthResponse,
+    responses={500: ERROR_RESPONSES[500]},
+    tags=["compat"],
+)
 def health() -> HealthResponse:
-    return {"status": "ok"}
+    return _health()
 
 
-@app.post("/chat")
+@app.post(
+    "/chat",
+    response_model=ChatResponse,
+    response_model_exclude_none=True,
+    responses=ERROR_RESPONSES,
+    tags=["compat"],
+)
 def chat(
     req: ChatRequest,
     service: ChatService = Depends(get_chat_service),
-) -> ChatResponse:
-    return service.chat(req.message, session_id=req.session_id, profile=req.profile)
+) -> dict:
+    return _chat(req, service)
+
+
+app.include_router(v1_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    details = [
+        ErrorDetailItem(
+            field=".".join(str(part) for part in err.get("loc", ()) if part != "body") or None,
+            message=err.get("msg", "Invalid value"),
+            type=err.get("type"),
+        )
+        for err in exc.errors()
+    ]
+    payload = ErrorResponse(
+        detail="Validation error",
+        error=ErrorBody(
+            code="validation_error",
+            message="Invalid request payload",
+            details=details,
+        ),
+    )
+    return JSONResponse(
+        status_code=422,
+        content=payload.model_dump(exclude_none=True),
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def handle_http_error(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    detail_text = exc.detail if isinstance(exc.detail, str) else "HTTP error"
+    payload = ErrorResponse(
+        detail=detail_text,
+        error=ErrorBody(
+            code=f"http_{exc.status_code}",
+            message=detail_text,
+        ),
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=payload.model_dump(exclude_none=True),
+    )
 
 
 @app.exception_handler(Exception)
 async def handle_internal_error(request: Request, exc: Exception) -> JSONResponse:
+    payload = ErrorResponse(
+        detail="Internal server error",
+        error=ErrorBody(
+            code="internal_error",
+            message="Internal server error",
+        ),
+    )
     return JSONResponse(
         status_code=500,
-        content={"detail": "Internal server error"},
+        content=payload.model_dump(exclude_none=True),
     )

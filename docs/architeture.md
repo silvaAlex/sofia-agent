@@ -86,14 +86,30 @@ flowchart TD
     API --> Client
 ```
 
-## API (superfície inicial)
+## API e estratégia de versionamento
 
-- `GET /health` — status do serviço.
-- `POST /chat` — mensagem do usuário; retorna resposta da Sofia.
-  - entrada: `{ "message": str, "session_id"?: str, "profile"?: object }`
-  - saída: `{ "reply": str, "mode": str, "agent": str }`
+A superfície HTTP usa **versionamento explícito por prefixo de URI** (`/v1`), apoiado por modelos Pydantic versionados em `src/api/v1/schemas.py` e reexportados em `src/api/schemas.py`:
 
-`message` precisa conter ao menos um caractere não branco. Entradas inválidas retornam `422`; falhas internas retornam `500` com `{"detail": "Internal server error"}`, sem expor exceções ou stack traces. Os contratos HTTP são definidos pelos modelos Pydantic em `src/app.py`. `session_id` e `profile` mantêm o formato existente e agora são usados pelo serviço para fornecer contexto ao agente.
+- Rotas canônicas versionadas: `GET /v1/health` e `POST /v1/chat`.
+- Rotas de compatibilidade: `GET /health` e `POST /chat` permanecem ativas como aliases para a versão `v1` durante a evolução inicial.
+- Cabeçalho de versão: todas as respostas incluem `X-API-Version: v1`.
+- Evolução: alterações incompatíveis (breaking changes) deverão ser publicadas em um novo prefixo (`/v2`) e novo submódulo (`src/api/v2/schemas.py`), preservando o contrato `v1` sem acoplar regras de domínio ao LLM.
+
+### Contratos de entrada e saída (`v1`)
+
+- `HealthResponse`: `{ "status": "ok" }`
+- `ChatRequest` (`extra="forbid"`):
+  - `message` (`str`, obrigatório): entre `1` e `4000` caracteres após remoção de espaços nas extremidades.
+  - `session_id` (`str | null`, opcional): entre `1` e `128` caracteres, padrão `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`.
+  - `profile` (`object | null`, opcional): dicionário JSON-serializável com no máximo `20` chaves e `4096` bytes serializados.
+- `ChatResponse`:
+  - `reply` (`str`): resposta textual da Sofia.
+  - `mode` (`"educador" | "investimentos" | "gastos" | "bloqueado"`): modo selecionado.
+  - `agent` (`str`): identificador/papel do agente que respondeu.
+  - `markdown_path` (`str | null`, omitido quando `null`): caminho do arquivo Markdown gerado, quando aplicável.
+- `ErrorResponse` (envelope estável para `422`, `4xx` e `500`):
+  - `detail` (`str`): resumo do erro (compatibilidade com clientes FastAPI).
+  - `error` (`{ "code": str, "message": str, "details"?: [{ "field"?: str, "message": str, "type"?: str }] }`): estrutura estável sem exposição de exceções, stack traces ou valores sensíveis.
 
 ## Tools
 
