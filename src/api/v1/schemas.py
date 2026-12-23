@@ -10,7 +10,7 @@ SESSION_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 MAX_PROFILE_KEYS = 20
 MAX_PROFILE_BYTES = 4096
 
-ChatMode = Literal["educador", "investimentos", "gastos", "bloqueado"]
+ChatMode = Literal["educador", "investimentos", "gastos", "esclarecimento", "bloqueado"]
 
 MessageText = Annotated[
     str,
@@ -89,6 +89,16 @@ class ChatResponse(BaseModel):
     markdown_path: str | None = Field(
         default=None,
         description="Caminho do arquivo Markdown gerado quando aplicável.",
+    )
+    clarification_options: list[str] | None = Field(
+        default=None,
+        description="Opções de intenção sugeridas quando o modo é 'esclarecimento'.",
+    )
+    intent_confidence: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Pontuação determinística de confiança da classificação de intenção.",
     )
 
 

@@ -2,6 +2,7 @@
 data/*
 !data/.gitkeep
 !data/produtos_financeiros.json
+!data/intent_examples.json
 .env
 .env.*
 !.env.example

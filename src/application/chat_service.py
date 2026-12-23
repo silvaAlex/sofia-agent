@@ -1,19 +1,20 @@
-from src.agent.guardrails import Guardrails, REFUSAL_MESSAGES
-from src.tools.history_store import write_analysis
-
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
+from src.agent.guardrails import Guardrails, REFUSAL_MESSAGES
+from src.agent.intent import INTENT_ORDER, IntentName
+from src.agent.mode import build_clarification_reply, classify_intent
 from src.agent.schema import AgentReply
-from src.agent.mode import detect_mode
+from src.tools.history_store import write_analysis
 
 
 @dataclass(frozen=True)
 class ChatTurn:
     user: str
     assistant: str
+
 
 class SessionStore(Protocol):
     def get_history(self, session_id: str) -> tuple[ChatTurn, ...]: ...
@@ -36,6 +37,7 @@ class InMemorySessionStore:
         history.append(turn)
         del history[:-self._max_turns]
 
+
 class ChatService:
     def __init__(
         self,
@@ -46,13 +48,43 @@ class ChatService:
         self._agent_runner = agent_runner
         self._context_provider = context_provider
         self._session_store = session_store
+        self._pending_clarifications: dict[str, tuple[IntentName, ...]] = {}
 
-    def chat(self, message, session_id=None, profile=None) -> dict[str, str]:
+    def chat(self, message, session_id=None, profile=None) -> dict[str, Any]:
         input_check = Guardrails.check_input(message)
         if not input_check.allowed:
             return {"reply": REFUSAL_MESSAGES[input_check.reason], "mode": "bloqueado", "agent": "guardrail"}
 
-        mode = detect_mode(message)
+        pending_options = (
+            self._pending_clarifications.get(session_id) if session_id else None
+        )
+        classification = classify_intent(
+            message,
+            pending_clarification=pending_options is not None,
+            candidate_options=pending_options,
+        )
+
+        if classification.mode == "esclarecimento":
+            options = classification.candidate_intents or INTENT_ORDER
+            if session_id:
+                self._pending_clarifications[session_id] = options
+            reply_text = build_clarification_reply(classification)
+            if session_id:
+                self._session_store.save_turn(
+                    session_id, ChatTurn(user=message, assistant=reply_text)
+                )
+            return {
+                "reply": reply_text,
+                "mode": "esclarecimento",
+                "agent": "roteador",
+                "clarification_options": list(options),
+                "intent_confidence": round(classification.confidence, 4),
+            }
+
+        if session_id:
+            self._pending_clarifications.pop(session_id, None)
+
+        mode = classification.mode
         context = self._context_provider()
         if profile:
             context += "\n\nPerfil informado pelo usuario:\n" + json.dumps(profile, ensure_ascii=False, sort_keys=True)
@@ -87,7 +119,7 @@ class ChatService:
             )
             markdown_path = result["markdown_path"]
 
-        response = {
+        response: dict[str, Any] = {
             "reply": reply_text,
             "mode": mode,
             "agent": agent_name,
