@@ -65,6 +65,32 @@ class ApiTests(unittest.TestCase):
                     profile={"goal": "learn"},
                 )
 
+    def test_chat_accepts_clarification_fallback_response(self):
+        self.chat_service.chat.return_value = {
+            "reply": "Você pode esclarecer a intenção?",
+            "mode": "esclarecimento",
+            "agent": "roteador",
+            "clarification_options": ["gastos", "investimentos"],
+            "intent_confidence": 0.42,
+        }
+
+        response = self.client.post(
+            "/v1/chat",
+            json={"message": "Compare minha carteira e meus gastos"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "reply": "Você pode esclarecer a intenção?",
+                "mode": "esclarecimento",
+                "agent": "roteador",
+                "clarification_options": ["gastos", "investimentos"],
+                "intent_confidence": 0.42,
+            },
+        )
+
     def test_chat_rejects_missing_empty_and_whitespace_only_messages(self):
         for payload in ({}, {"message": ""}, {"message": "   "}):
             with self.subTest(payload=payload):
