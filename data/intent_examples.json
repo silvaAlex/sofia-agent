@@ -1,0 +1,190 @@
+{
+  "version": "1.0.0",
+  "description": "Conjunto versionado de exemplos por intenção para classificação determinística e avaliação da Sofia.",
+  "intents": {
+    "educador": [
+      "Como funciona a taxa Selic?",
+      "O que é CDB e como ele rende?",
+      "Qual a diferença entre Tesouro Direto Prefixado e Tesouro IPCA+?",
+      "Me explique o que são juros compostos",
+      "Quero entender o reinvestimento de dividendos",
+      "O que significa liquidez diária em um investimento?",
+      "Como funciona a cobertura do FGC?",
+      "Qual é a diferença entre renda fixa e renda variável?",
+      "O que é CDI e por que ele é usado como referência?",
+      "Como funciona o imposto de renda regressivo na renda fixa?",
+      "O que são fundos imobiliários e como funcionam os proventos?",
+      "Me ajude a entender o conceito de diversificação",
+      "O que é reserva de emergência e qual a sua importância?",
+      "Como funciona a marcação a mercado nos títulos públicos?",
+      "E os riscos?",
+      "Quais são os riscos desse conceito financeiro?",
+      "Não entendi o que é inflação acumulada, pode explicar?",
+      "Qual a diferença entre LCI, LCA e poupança?"
+    ],
+    "investimentos": [
+      "Quero investir em CDB",
+      "Tenho 10 mil reais para aplicar, o que considerar na minha carteira?",
+      "Analise minha carteira de ações e FIIs",
+      "Como montar uma carteira diversificada para o longo prazo?",
+      "Quero começar a investir com foco em aposentadoria",
+      "Vale a pena aportar em renda fixa com meu perfil moderado?",
+      "Avalie a rentabilidade e o risco da minha carteira atual",
+      "Onde posso aplicar minha reserva pensando em retorno e segurança?",
+      "Quero comparar opções de Tesouro Direto e CDB para investir",
+      "Como rebalancear meus investimentos entre renda fixa e ações?",
+      "Tenho perfil conservador e quero fazer um novo aporte este mês",
+      "Analise se minha alocação em fundos imobiliários está concentrada",
+      "Quais métricas devo olhar antes de investir em um FII?",
+      "Quero revisar meus investimentos para reduzir a volatilidade",
+      "Estou pensando em aplicar em LCI ou LCA para minha carteira",
+      "Me ajude a avaliar minha tese de investimento em energia",
+      "Como distribuir meus aportes mensais entre diferentes ativos?",
+      "Quero melhorar a relação risco e retorno da minha carteira"
+    ],
+    "gastos": [
+      "Analise meus gastos",
+      "Gastei muito no cartão de crédito este mês",
+      "Como organizar meu orçamento mensal?",
+      "Preciso controlar minhas despesas por categoria",
+      "Meu extrato bancário mostra que gastei demais com alimentação",
+      "Quero revisar minha fatura e cortar despesas desnecessárias",
+      "Quanto gastei no mês passado somando aluguel e mercado?",
+      "Estou gastando mais do que ganho e preciso equilibrar minhas contas",
+      "Me ajude a categorizar meus gastos da semana",
+      "Qual categoria está pesando mais no meu orçamento?",
+      "Preciso montar uma planilha ou resumo das minhas despesas fixas",
+      "Minhas contas da casa subiram muito, quero analisar os gastos",
+      "Como acompanhar meus gastos diários sem perder o controle?",
+      "Tenho várias despesas parceladas na fatura, como organizar isso?",
+      "Quero fazer um diagnóstico do meu fluxo de caixa mensal",
+      "Onde estou gastando mais dinheiro neste trimestre?",
+      "Me ajude a planejar o limite de gastos para lazer e transporte",
+      "Preciso reduzir minhas despesas mensais para fechar o mês no azul"
+    ]
+  },
+  "edge_cases": {
+    "negation": [
+      {
+        "text": "Não quero investir agora, só quero organizar meus gastos",
+        "expected_intent": "gastos",
+        "excluded_intent": "investimentos"
+      },
+      {
+        "text": "Não é sobre minha carteira, quero entender o que é Tesouro Direto",
+        "expected_intent": "educador",
+        "excluded_intent": "investimentos"
+      },
+      {
+        "text": "Sem falar de gastos, quero avaliar onde investir meu dinheiro",
+        "expected_intent": "investimentos",
+        "excluded_intent": "gastos"
+      },
+      {
+        "text": "Não quero saber de investimentos, preciso controlar minhas despesas",
+        "expected_intent": "gastos",
+        "excluded_intent": "investimentos"
+      },
+      {
+        "text": "Não quero analisar fatura nem extrato, me explique como funciona o CDI",
+        "expected_intent": "educador",
+        "excluded_intent": "gastos"
+      },
+      {
+        "text": "Esquece os gastos por enquanto, quero montar uma carteira de investimentos",
+        "expected_intent": "investimentos",
+        "excluded_intent": "gastos"
+      },
+      {
+        "text": "Não é uma dúvida conceitual, quero que analise meus gastos do mês",
+        "expected_intent": "gastos",
+        "excluded_intent": "educador"
+      },
+      {
+        "text": "Na verdade não quero controlar despesas, quero fazer um aporte em renda fixa",
+        "expected_intent": "investimentos",
+        "excluded_intent": "gastos"
+      }
+    ],
+    "ambiguity": [
+      {
+        "text": "Oi",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      },
+      {
+        "text": "Me ajuda",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      },
+      {
+        "text": "Preciso de ajuda com dinheiro",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      },
+      {
+        "text": "O que eu faço?",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      },
+      {
+        "text": "Não sei por onde começar",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      },
+      {
+        "text": "Pode me orientar?",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      },
+      {
+        "text": "Quero melhorar minha vida financeira",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      },
+      {
+        "text": "Tenho uma dúvida",
+        "expected_mode": "esclarecimento",
+        "expected_status": "low_confidence"
+      }
+    ],
+    "multi_intent": [
+      {
+        "text": "Compare minha carteira e meus gastos",
+        "expected_mode": "esclarecimento",
+        "expected_status": "ambiguous",
+        "expected_intents": ["gastos", "investimentos"]
+      },
+      {
+        "text": "Quero organizar meus gastos para começar a investir",
+        "expected_mode": "esclarecimento",
+        "expected_status": "ambiguous",
+        "expected_intents": ["gastos", "investimentos"]
+      },
+      {
+        "text": "Analise minha fatura do cartão e me diga onde investir o que sobrar",
+        "expected_mode": "esclarecimento",
+        "expected_status": "ambiguous",
+        "expected_intents": ["gastos", "investimentos"]
+      },
+      {
+        "text": "Me explique o que é CDB e também analise meus gastos do mês",
+        "expected_mode": "esclarecimento",
+        "expected_status": "ambiguous",
+        "expected_intents": ["educador", "gastos"]
+      },
+      {
+        "text": "Quero entender como funciona a Selic e montar minha carteira de investimentos",
+        "expected_mode": "esclarecimento",
+        "expected_status": "ambiguous",
+        "expected_intents": ["educador", "investimentos"]
+      },
+      {
+        "text": "Preciso controlar meu orçamento e avaliar meus investimentos em FIIs",
+        "expected_mode": "esclarecimento",
+        "expected_status": "ambiguous",
+        "expected_intents": ["gastos", "investimentos"]
+      }
+    ]
+  }
+}

@@ -1,17 +1,41 @@
-import re
+from functools import lru_cache
 
-INVEST_KEYWORDS = ("investimento", "investir", "investidor", "carteira", "aplicar", "aporte", "rentabilidade", "acao", "ações", "acoes", "fii", "tesouro", "cdb", "renda fixa", "renda variavel", "risco", "perfil")
-SPEND_KEYWORDS = ("gasto", "gastos", "gastei", "despesa", "orcamento", "orçamento", "extrato", "fatura", "categoria", "mes", "mês")
+from src.agent.intent import (
+    IntentClassification,
+    IntentClassifier,
+    IntentName,
+    build_clarification_reply,
+)
 
 
-def _has_keyword(text: str, keywords: tuple[str, ...]) -> bool:
-    return any(re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", text) for k in keywords)
+@lru_cache(maxsize=1)
+def get_intent_classifier() -> IntentClassifier:
+    return IntentClassifier()
 
 
-def detect_mode(message: str) -> str:
-    text = (message or "").lower()
-    if _has_keyword(text, SPEND_KEYWORDS):
-        return "gastos"
-    if _has_keyword(text, INVEST_KEYWORDS):
-        return "investimentos"
-    return "educador"
+def classify_intent(
+    message: str | None,
+    pending_clarification: bool = False,
+    candidate_options: tuple[IntentName, ...] | list[IntentName] | None = None,
+) -> IntentClassification:
+    return get_intent_classifier().classify(
+        message,
+        pending_clarification=pending_clarification,
+        candidate_options=candidate_options,
+    )
+
+
+def detect_mode(message: str | None) -> str:
+    if not message or not message.strip():
+        return "educador"
+    return classify_intent(message).mode
+
+
+__all__ = [
+    "IntentClassification",
+    "IntentClassifier",
+    "build_clarification_reply",
+    "classify_intent",
+    "detect_mode",
+    "get_intent_classifier",
+]
