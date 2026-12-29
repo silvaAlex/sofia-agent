@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     llm_provider: Literal["openai"] = "openai"
     app_env: Literal["dev", "test", "prod"] = "dev"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    database_url: SecretStr = Field(
+        default=SecretStr("sqlite:///./data/sofia.db"),
+        validation_alias="DATABASE_URL",
+    )
 
     @field_validator("llm_model")
     @classmethod

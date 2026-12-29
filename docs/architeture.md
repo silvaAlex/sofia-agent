@@ -13,6 +13,7 @@ Objetivo: responder dúvidas financeiras, explicar conceitos e apoiar análise d
 | --- | --- | --- |
 | API | Recebe requisições, valida entrada, retorna resposta | `src/app.py` |
 | Aplicação | Coordena modo, sessão, contexto e chamada do agente | `src/application/chat_service.py` |
+| Persistência | Armazena usuários, sessões e mensagens; migrações do schema | `src/infrastructure/`, `migrations/` |
 | Config | Carrega env/segredos e parâmetros de runtime | `src/config.py`, `.env` |
 | Adaptador de agente | Monta crew, define tarefa e executa o agente | `src/agent/core.py` |
 | Roteamento de modo | Cataloga intenções, classifica sem LLM e aplica fallback explícito | `src/agent/intent.py`, `src/agent/mode.py` |
@@ -60,14 +61,14 @@ Três agentes especializados, coordenados por uma crew:
 
 ## Fluxo de uma requisição
 
-1. Cliente chama `POST /chat` com mensagem e, opcionalmente, `session_id` e `profile`.
+1. Cliente chama `POST /chat` com mensagem e, opcionalmente, `session_id`, `user_id` e `profile`.
 2. FastAPI valida o payload e delega ao `ChatService`; não importa nem instancia CrewAI.
 3. O serviço executa `Guardrails.check_input`, classifica a intenção de forma determinística e, em caso de ambiguidade ou baixa confiança, devolve resposta explícita em `mode: "esclarecimento"`.
 4. Com intenção clara, carrega contexto base, acrescenta perfil/histórico da sessão quando informado e chama o agente por uma interface injetada.
 5. `core.py` adapta a chamada à CrewAI, monta a tarefa e executa as ferramentas permitidas.
-6. Após sucesso, o serviço atualiza o histórico em memória da sessão e devolve resposta e metadados à API.
+6. Após sucesso, o serviço grava a mensagem do usuário e a resposta em uma transação e devolve resposta e metadados à API.
 
-O serviço é independente do FastAPI. Seu executor, provedor de contexto e armazenamento de sessão são dependências substituíveis, permitindo testes unitários sem iniciar a API. A implementação padrão mantém até dez interações recentes por `session_id` no processo; sessões sem identificador não retêm histórico. O perfil é usado somente na requisição e não é persistido.
+O serviço é independente do FastAPI. Seu executor, provedor de contexto e armazenamento de sessão são dependências substituíveis, permitindo testes unitários sem iniciar a API. A implementação SQLAlchemy padrão persiste todas as mensagens de sessões identificadas; o contexto enviado ao agente contém somente as dez interações mais recentes. Mensagens têm timestamp UTC e identificador monotônico, usados para ordenação e paginação por cursor (`before_id`). Sessões sem `session_id` não retêm histórico. O perfil é usado somente na requisição e não é persistido.
 
 ```mermaid
 flowchart TD
@@ -79,7 +80,7 @@ flowchart TD
     Profile -->|sim| ProfileContext[Acrescenta perfil ao contexto]
     Profile -->|não| Session{session_id informado?}
     ProfileContext --> Session
-    Session -->|sim| History[Carrega histórico recente]
+    Session -->|sim| History[Carrega histórico recente do banco]
     Session -->|não| Agent
     History --> Agent[Adaptador CrewAI]
     Context --> Agent
@@ -87,7 +88,7 @@ flowchart TD
     Agent --> Tools[Tools e base de conhecimento]
     Agent --> Result[Resposta do agente]
     Result --> Save{session_id informado?}
-    Save -->|sim| Store[Salva turno em memória]
+    Save -->|sim| Store[Persiste turno no banco]
     Save -->|não| Return[Retorna resposta]
     Store --> Return
     Return --> API
@@ -109,6 +110,7 @@ A superfície HTTP usa **versionamento explícito por prefixo de URI** (`/v1`), 
 - `ChatRequest` (`extra="forbid"`):
   - `message` (`str`, obrigatório): entre `1` e `4000` caracteres após remoção de espaços nas extremidades.
   - `session_id` (`str | null`, opcional): entre `1` e `128` caracteres, padrão `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`.
+  - `user_id` (`str | null`, opcional): mesmo formato do `session_id`; requer `session_id` e serve apenas como identificador, não como autenticação.
   - `profile` (`object | null`, opcional): dicionário JSON-serializável com no máximo `20` chaves e `4096` bytes serializados.
 - `ChatResponse`:
   - `reply` (`str`): resposta textual da Sofia.
@@ -129,11 +131,20 @@ A superfície HTTP usa **versionamento explícito por prefixo de URI** (`/v1`), 
 
 Tools são puras e sem efeitos colaterais externos; dados sensíveis não são persistidos.
 
-## Memória e contexto
+## Persistência, retenção e exclusão
 
 - `src/core/memory.md`: diretrizes do que pode ser lembrado na conversa (curto prazo) e o que não deve ser persistido.
-- Sessão: identificada por `session_id`; até dez interações recentes são mantidas somente em memória de runtime (sem gravar em disco ou banco).
-- Sem banco de dados na versão inicial; arquivos em `data/` são leitura.
+- `users`: identificador fornecido pelo cliente e timestamp de criação. `user_id` é apenas um identificador; a API ainda não autentica nem comprova a identidade do solicitante.
+- `chat_sessions`: `session_id`, usuário opcional e timestamps de criação/atualização. Um identificador existente não pode ser reutilizado com outro usuário.
+- `messages`: mensagens separadas por papel (`user`/`assistant`), com timestamp UTC e índice composto por sessão/ID. A paginação do armazenamento usa `before_id` e ordenação pelo ID monotônico.
+- Retenção: não há expiração automática; mensagens permanecem no banco até exclusão explícita. `SQLAlchemySessionStore.delete_session()` remove a sessão e seu histórico; `delete_user()` remove todas as sessões e mensagens relacionadas. Essas operações ainda não são expostas por endpoint HTTP.
+- O perfil continua transitório e não é armazenado. Chamadas sem `session_id` também não criam registros.
+
+### Configuração e migrações do banco
+
+- `DATABASE_URL` aceita URLs SQLAlchemy. PostgreSQL deve usar `postgresql+psycopg://`; o padrão de desenvolvimento é `sqlite:///./data/sofia.db`. O valor é tratado como segredo e não deve ser registrado em logs.
+- As migrações ficam em `migrations/` e são aplicadas explicitamente antes de iniciar a aplicação: `alembic upgrade head`. Para reverter a migração atual: `alembic downgrade -1`.
+- Faça backup antes de migrações em produção. A migração inicial cria as tabelas `users`, `chat_sessions` e `messages`; não há migrações automáticas no startup.
 
 ## Configuração e execução
 
@@ -145,6 +156,7 @@ Variáveis de configuração (`.env`, ver `.env.example`):
 - `APP_ENV` é opcional; aceita `dev`, `test` ou `prod` (padrão `dev`).
 - `LOG_LEVEL` é opcional; aceita `DEBUG`, `INFO`, `WARNING`, `ERROR` ou `CRITICAL` (padrão `INFO`).
 - `BASE_DIR` é opcional; padrão é a raiz do repositório.
+- `DATABASE_URL` é opcional; padrão `sqlite:///./data/sofia.db`. Para PostgreSQL, use `postgresql+psycopg://usuario:senha@host:5432/banco`.
 
 `API_KEY` e `MODEL_NAME` continuam aceitos como aliases legados de `LLM_API_KEY` e `LLM_MODEL`, respectivamente. Prefira os nomes canônicos em novas configurações. Valores não suportados e nomes de modelo vazios são rejeitados com erro de validação.
 
@@ -160,5 +172,6 @@ uvicorn src.app:app --reload
 - CrewAI para separar papéis; FastAPI para contrato HTTP simples.
 - Um único ponto de entrada de chat; roteamento interno por intenção (evita múltiplos endpoints por agente).
 - Sem recomendações como garantia; sempre citar risco/incerteza (soul).
-- Sem persistência de dados sensíveis; sem execução de código arbitrário via tools.
-- Evolução futura (fora do escopo inicial): autenticação, persistência de sessões, observabilidade, testes de avaliação de respostas.
+- `user_id` não equivale a autenticação/autorização; implantação multiusuário deve adicionar identidade confiável antes de expor dados financeiros entre contas.
+- Sem execução de código arbitrário via tools.
+- Evolução futura: autenticação, rotas de consulta/exclusão de histórico, observabilidade e testes de avaliação de respostas.

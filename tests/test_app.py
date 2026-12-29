@@ -45,6 +45,7 @@ class ApiTests(unittest.TestCase):
                     json={
                         "message": "  Como funciona a Selic?  ",
                         "session_id": "test-session",
+                        "user_id": "test-user",
                         "profile": {"goal": "learn"},
                     },
                 )
@@ -63,6 +64,7 @@ class ApiTests(unittest.TestCase):
                     "Como funciona a Selic?",
                     session_id="test-session",
                     profile={"goal": "learn"},
+                    user_id="test-user",
                 )
 
     def test_chat_accepts_clarification_fallback_response(self):
@@ -135,6 +137,16 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(body["error"]["code"], "validation_error")
                 self.assertEqual(body["error"]["details"][0]["field"], "session_id")
 
+        self.chat_service.chat.assert_not_called()
+
+    def test_chat_rejects_user_id_without_session_id(self):
+        response = self.client.post(
+            "/v1/chat",
+            json={"message": "Oi", "user_id": "test-user"},
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"]["code"], "validation_error")
         self.chat_service.chat.assert_not_called()
 
     def test_chat_rejects_extra_fields_and_oversized_profile(self):

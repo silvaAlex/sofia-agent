@@ -15,14 +15,16 @@ from src.api.v1.schemas import (
     ErrorResponse,
     HealthResponse,
 )
-from src.application.chat_service import ChatService, InMemorySessionStore
+from src.application.chat_service import ChatService
+from src.config import settings
+from src.infrastructure.session_store import SQLAlchemySessionStore, SessionOwnershipError
 
 app = FastAPI(
     title="Sofia - Agente Financeiro",
     version="0.1.0",
     description="API HTTP versionada da agente financeira Sofia (contrato canônico v1).",
 )
-_session_store = InMemorySessionStore()
+_session_store = SQLAlchemySessionStore(settings.database_url.get_secret_value())
 
 ERROR_RESPONSES = {
     422: {"model": ErrorResponse, "description": "Erro de validação do payload"},
@@ -54,7 +56,12 @@ def _health() -> HealthResponse:
 
 
 def _chat(req: ChatRequest, service: ChatService) -> dict:
-    return service.chat(req.message, session_id=req.session_id, profile=req.profile)
+    return service.chat(
+        req.message,
+        session_id=req.session_id,
+        profile=req.profile,
+        user_id=req.user_id,
+    )
 
 
 v1_router = APIRouter(prefix=f"/{API_VERSION}", tags=[API_VERSION])
@@ -151,6 +158,20 @@ async def handle_http_error(
         status_code=exc.status_code,
         content=payload.model_dump(exclude_none=True),
     )
+
+
+@app.exception_handler(SessionOwnershipError)
+async def handle_session_ownership_error(
+    request: Request, exc: SessionOwnershipError
+) -> JSONResponse:
+    payload = ErrorResponse(
+        detail="Session does not belong to this user",
+        error=ErrorBody(
+            code="http_403",
+            message="Session does not belong to this user",
+        ),
+    )
+    return JSONResponse(status_code=403, content=payload.model_dump(exclude_none=True))
 
 
 @app.exception_handler(Exception)

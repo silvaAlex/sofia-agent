@@ -17,9 +17,13 @@ class ChatTurn:
 
 
 class SessionStore(Protocol):
-    def get_history(self, session_id: str) -> tuple[ChatTurn, ...]: ...
+    def get_history(
+        self, session_id: str, user_id: str | None = None
+    ) -> tuple[ChatTurn, ...]: ...
 
-    def save_turn(self, session_id: str, turn: ChatTurn) -> None: ...
+    def save_turn(
+        self, session_id: str, turn: ChatTurn, user_id: str | None = None
+    ) -> None: ...
 
 
 class InMemorySessionStore:
@@ -27,13 +31,17 @@ class InMemorySessionStore:
         if max_turns < 1:
             raise ValueError("max_turns must be at least 1")
         self._max_turns = max_turns
-        self._sessions: dict[str, list[ChatTurn]] = {}
+        self._sessions: dict[tuple[str | None, str], list[ChatTurn]] = {}
 
-    def get_history(self, session_id: str) -> tuple[ChatTurn, ...]:
-        return tuple(self._sessions.get(session_id, ()))
+    def get_history(
+        self, session_id: str, user_id: str | None = None
+    ) -> tuple[ChatTurn, ...]:
+        return tuple(self._sessions.get((user_id, session_id), ()))
 
-    def save_turn(self, session_id: str, turn: ChatTurn) -> None:
-        history = self._sessions.setdefault(session_id, [])
+    def save_turn(
+        self, session_id: str, turn: ChatTurn, user_id: str | None = None
+    ) -> None:
+        history = self._sessions.setdefault((user_id, session_id), [])
         history.append(turn)
         del history[:-self._max_turns]
 
@@ -50,7 +58,9 @@ class ChatService:
         self._session_store = session_store
         self._pending_clarifications: dict[str, tuple[IntentName, ...]] = {}
 
-    def chat(self, message, session_id=None, profile=None) -> dict[str, Any]:
+    def chat(
+        self, message, session_id=None, profile=None, user_id=None
+    ) -> dict[str, Any]:
         input_check = Guardrails.check_input(message)
         if not input_check.allowed:
             return {"reply": REFUSAL_MESSAGES[input_check.reason], "mode": "bloqueado", "agent": "guardrail"}
@@ -71,7 +81,9 @@ class ChatService:
             reply_text = build_clarification_reply(classification)
             if session_id:
                 self._session_store.save_turn(
-                    session_id, ChatTurn(user=message, assistant=reply_text)
+                    session_id,
+                    ChatTurn(user=message, assistant=reply_text),
+                    user_id=user_id,
                 )
             return {
                 "reply": reply_text,
@@ -89,7 +101,7 @@ class ChatService:
         if profile:
             context += "\n\nPerfil informado pelo usuario:\n" + json.dumps(profile, ensure_ascii=False, sort_keys=True)
         if session_id:
-            history = self._session_store.get_history(session_id)
+            history = self._session_store.get_history(session_id, user_id=user_id)
             if history:
                 context += "\n\nHistorico recente da sessao:\n" + "\n".join(
                     f"Usuario: {turn.user}\nSofia: {turn.assistant}" for turn in history
@@ -126,5 +138,9 @@ class ChatService:
             **({"markdown_path": markdown_path} if markdown_path else {}),
         }
         if session_id:
-            self._session_store.save_turn(session_id, ChatTurn(user=message, assistant=reply_text))
+            self._session_store.save_turn(
+                session_id,
+                ChatTurn(user=message, assistant=reply_text),
+                user_id=user_id,
+            )
         return response
