@@ -1,7 +1,14 @@
 import json
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 API_VERSION = "v1"
 MAX_MESSAGE_LENGTH = 4000
@@ -41,12 +48,22 @@ class ChatRequest(BaseModel):
     )
     session_id: SessionId | None = Field(
         default=None,
-        description="Identificador opcional da sessão para manter contexto recente em memória (até 128 caracteres alfanuméricos, '.', '_', ':' ou '-').",
+        description="Identificador opcional da sessão para manter histórico persistente (até 128 caracteres alfanuméricos, '.', '_', ':' ou '-').",
+    )
+    user_id: SessionId | None = Field(
+        default=None,
+        description="Identificador opcional do usuário para associar a sessão; não autentica nem autoriza o usuário.",
     )
     profile: dict[str, Any] | None = Field(
         default=None,
         description="Perfil opcional do usuário usado apenas nesta requisição (máximo de 20 chaves e 4096 bytes serializados).",
     )
+
+    @model_validator(mode="after")
+    def require_session_for_user(self) -> "ChatRequest":
+        if self.user_id is not None and self.session_id is None:
+            raise ValueError("user_id requires session_id")
+        return self
 
     @field_validator("profile")
     @classmethod
